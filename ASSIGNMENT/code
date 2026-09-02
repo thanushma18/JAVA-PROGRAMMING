@@ -1,0 +1,995 @@
+import java.util.*;
+
+public class SmartWasteSystem {
+
+    static class InvalidResidentException extends Exception {
+        InvalidResidentException(String msg) {
+            super(msg);
+        }
+    }
+
+    static class DuplicateRequestException extends Exception {
+        DuplicateRequestException(String msg) {
+            super(msg);
+        }
+    }
+
+    static class VehicleUnavailableException extends Exception {
+        VehicleUnavailableException(String msg) {
+            super(msg);
+        }
+    }
+
+    static class Resident {
+        private String id;
+        private String name;
+        private String area;
+        private String phone;
+
+        Resident(String id, String name, String area, String phone) {
+            this.id = id;
+            this.name = name;
+            this.area = area;
+            this.phone = phone;
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public String getArea() {
+            return area;
+        }
+
+        public String getPhone() {
+            return phone;
+        }
+
+        public void setPhone(String phone) {
+            this.phone = phone;
+        }
+
+        public void display() {
+            System.out.println(
+                "ID: " + id +
+                " | Name: " + name +
+                " | Area: " + area +
+                " | Phone: " + phone
+            );
+        }
+    }
+
+    static abstract class Bin {
+        protected String binId;
+        protected String location;
+        protected int fillLevel;
+
+        Bin(String binId, String location, int fillLevel) {
+            this.binId = binId;
+            this.location = location;
+            this.fillLevel = fillLevel;
+        }
+
+        public String getBinId() {
+            return binId;
+        }
+
+        public int getFillLevel() {
+            return fillLevel;
+        }
+
+        public void setFillLevel(int fillLevel) {
+            this.fillLevel = Math.max(0, Math.min(100, fillLevel));
+        }
+
+        abstract int getPriority();
+
+        abstract String getCategory();
+
+        public void display() {
+            System.out.println(
+                binId + " | " +
+                location + " | " +
+                getCategory() + " | Fill: " +
+                fillLevel + "% | Priority: " +
+                getPriority()
+            );
+        }
+    }
+
+    static class HouseholdBin extends Bin {
+
+        HouseholdBin(String id, String location, int fill) {
+            super(id, location, fill);
+        }
+
+        @Override
+        int getPriority() {
+            return fillLevel >= 90 ? 1 : 3;
+        }
+
+        @Override
+        String getCategory() {
+            return "Household";
+        }
+    }
+
+    static class CommercialBin extends Bin {
+
+        CommercialBin(String id, String location, int fill) {
+            super(id, location, fill);
+        }
+
+        @Override
+        int getPriority() {
+            return fillLevel >= 80 ? 1 : 2;
+        }
+
+        @Override
+        String getCategory() {
+            return "Commercial";
+        }
+    }
+
+    static class MedicalBin extends Bin {
+
+        MedicalBin(String id, String location, int fill) {
+            super(id, location, fill);
+        }
+
+        @Override
+        int getPriority() {
+            return fillLevel >= 70 ? 1 : 2;
+        }
+
+        @Override
+        String getCategory() {
+            return "Medical";
+        }
+    }
+
+    static class Vehicle {
+        private String vehicleId;
+        private String driver;
+        private String type;
+        private int capacity;
+        private boolean available;
+
+        Vehicle(String vehicleId, String driver,
+                String type, int capacity) {
+
+            this.vehicleId = vehicleId;
+            this.driver = driver;
+            this.type = type;
+            this.capacity = capacity;
+            this.available = true;
+        }
+
+        public String getVehicleId() {
+            return vehicleId;
+        }
+
+        public boolean isAvailable() {
+            return available;
+        }
+
+        public void setAvailable(boolean status) {
+            available = status;
+        }
+
+        public void display() {
+            System.out.println(
+                vehicleId + " | Driver: " + driver +
+                " | Type: " + type +
+                " | Capacity: " + capacity +
+                "kg | " +
+                (available ? "AVAILABLE" : "BUSY")
+            );
+        }
+    }
+
+    static class Route {
+        private String routeId;
+        private String area;
+        private int stops;
+        private int completed;
+
+        Route(String routeId, String area, int stops) {
+            this.routeId = routeId;
+            this.area = area;
+            this.stops = stops;
+            this.completed = 0;
+        }
+
+        public void completeStop() {
+            if (completed < stops)
+                completed++;
+        }
+
+        public double efficiency() {
+            if (stops == 0)
+                return 0;
+
+            return ((double) completed / stops) * 100;
+        }
+
+        public void display() {
+            System.out.printf(
+                "%s | Area: %-15s | Stops: %d | " +
+                "Completed: %d | Efficiency: %.1f%%%n",
+                routeId, area, stops,
+                completed, efficiency()
+            );
+        }
+    }
+
+    static class Alert {
+        private String message;
+        private String level;
+
+        Alert(String message, String level) {
+            this.message = message;
+            this.level = level;
+        }
+
+        public void show() {
+            System.out.println(
+                "[" + level + "] " + message
+            );
+        }
+    }
+
+    static class CollectionRequest {
+        private String residentId;
+        private String binId;
+        private String vehicleId;
+
+        CollectionRequest(String residentId,
+                          String binId,
+                          String vehicleId) {
+            this.residentId = residentId;
+            this.binId = binId;
+            this.vehicleId = vehicleId;
+        }
+
+        public void display() {
+            System.out.println(
+                "Resident: " + residentId +
+                " | Bin: " + binId +
+                " | Vehicle: " + vehicleId
+            );
+        }
+    }
+
+    static ArrayList<Resident> residents =
+            new ArrayList<>();
+
+    static ArrayList<Bin> bins =
+            new ArrayList<>();
+
+    static ArrayList<Vehicle> vehicles =
+            new ArrayList<>();
+
+    static ArrayList<Route> routes =
+            new ArrayList<>();
+
+    static Set<String> requestKeys =
+            new HashSet<>();
+
+    static HashMap<String, Resident> residentMap =
+            new HashMap<>();
+
+    static Hashtable<String, Vehicle> vehicleTable =
+            new Hashtable<>();
+
+    static ArrayList<CollectionRequest> requests =
+            new ArrayList<>();
+
+    static Queue<String> waitList =
+            new LinkedList<>();
+
+    static ArrayList<Alert> alerts =
+            new ArrayList<>();
+
+    static Scanner sc = new Scanner(System.in);
+
+    static final Object monitorLock = new Object();
+
+    static void loadSampleData() {
+
+        Resident r1 = new Resident(
+                "R101", "Arun", "Lakshmi Nagar", "9876543210");
+
+        Resident r2 = new Resident(
+                "R102", "Priya", "Anna Street", "9876501234");
+
+        Resident r3 = new Resident(
+                "R103", "Kiran", "Green Park", "9876512345");
+
+        residents.add(r1);
+        residents.add(r2);
+        residents.add(r3);
+
+        residentMap.put(r1.getId(), r1);
+        residentMap.put(r2.getId(), r2);
+        residentMap.put(r3.getId(), r3);
+
+        bins.add(new HouseholdBin(
+                "B102", "Lakshmi Nagar", 94));
+
+        bins.add(new CommercialBin(
+                "B205", "Anna Street", 63));
+
+        bins.add(new MedicalBin(
+                "B301", "Green Park", 88));
+
+        bins.add(new HouseholdBin(
+                "B404", "Temple Road", 42));
+
+        Vehicle v1 = new Vehicle(
+                "V11", "Suresh", "Mini Truck", 1000);
+
+        Vehicle v2 = new Vehicle(
+                "V12", "Ravi", "Compactor", 2000);
+
+        Vehicle v3 = new Vehicle(
+                "V13", "Manoj", "Heavy Truck", 5000);
+
+        vehicles.add(v1);
+        vehicles.add(v2);
+        vehicles.add(v3);
+
+        vehicleTable.put(v1.getVehicleId(), v1);
+        vehicleTable.put(v2.getVehicleId(), v2);
+        vehicleTable.put(v3.getVehicleId(), v3);
+
+        routes.add(new Route(
+                "R01", "Lakshmi Nagar", 8));
+
+        routes.add(new Route(
+                "R02", "Anna Street", 10));
+
+        routes.add(new Route(
+                "R03", "Green Park", 7));
+
+        for (int i = 0; i < 8; i++)
+            routes.get(0).completeStop();
+
+        for (int i = 0; i < 9; i++)
+            routes.get(1).completeStop();
+
+        for (int i = 0; i < 5; i++)
+            routes.get(2).completeStop();
+    }
+
+    static void registerResident() {
+
+        System.out.print("Enter Resident ID: ");
+        String id = sc.nextLine();
+
+        if (residentMap.containsKey(id)) {
+            System.out.println("Resident ID already exists.");
+            return;
+        }
+
+        System.out.print("Enter Name: ");
+        String name = sc.nextLine();
+
+        System.out.print("Enter Area: ");
+        String area = sc.nextLine();
+
+        System.out.print("Enter Phone: ");
+        String phone = sc.nextLine();
+
+        Resident r =
+                new Resident(id, name, area, phone);
+
+        residents.add(r);
+        residentMap.put(id, r);
+
+        System.out.println(
+                "Resident registered successfully."
+        );
+    }
+
+    static void registerVehicle() {
+
+        System.out.print("Vehicle ID: ");
+        String id = sc.nextLine();
+
+        if (vehicleTable.containsKey(id)) {
+            System.out.println(
+                    "Vehicle already registered."
+            );
+            return;
+        }
+
+        System.out.print("Driver Name: ");
+        String driver = sc.nextLine();
+
+        System.out.print("Vehicle Type: ");
+        String type = sc.nextLine();
+
+        System.out.print("Capacity in kg: ");
+
+        int capacity;
+
+        try {
+            capacity = Integer.parseInt(
+                    sc.nextLine());
+
+            if (capacity <= 0)
+                throw new NumberFormatException();
+
+        } catch (NumberFormatException e) {
+            System.out.println(
+                    "Invalid capacity."
+            );
+            return;
+        }
+
+        Vehicle v =
+                new Vehicle(id, driver, type, capacity);
+
+        vehicles.add(v);
+        vehicleTable.put(id, v);
+
+        System.out.println(
+                "Vehicle registered successfully."
+        );
+    }
+
+    static void showBins() {
+
+        System.out.println(
+            "\n----------- BIN STATUS -----------"
+        );
+
+        Iterator<Bin> iterator =
+                bins.iterator();
+
+        while (iterator.hasNext()) {
+            iterator.next().display();
+        }
+    }
+
+    static void searchResident() {
+
+        System.out.print(
+                "Enter Resident ID: ");
+
+        String id = sc.nextLine();
+
+        try {
+
+            if (!residentMap.containsKey(id)) {
+                throw new InvalidResidentException(
+                        "Resident ID does not exist."
+                );
+            }
+
+            residentMap.get(id).display();
+
+        } catch (InvalidResidentException e) {
+
+            System.out.println(
+                    "ERROR: " + e.getMessage()
+            );
+        }
+    }
+
+    static void assignCollection() {
+
+        System.out.print(
+                "Resident ID: ");
+
+        String residentId = sc.nextLine();
+
+        if (!residentMap.containsKey(residentId)) {
+
+            System.out.println(
+                    "Invalid resident ID."
+            );
+            return;
+        }
+
+        System.out.print("Bin ID: ");
+        String binId = sc.nextLine();
+
+        System.out.print("Vehicle ID: ");
+        String vehicleId = sc.nextLine();
+
+        String requestKey =
+                residentId + "-" + binId;
+
+        try {
+
+            if (requestKeys.contains(requestKey)) {
+
+                throw new DuplicateRequestException(
+                        "Collection request already exists."
+                );
+            }
+
+            Vehicle vehicle =
+                    vehicleTable.get(vehicleId);
+
+            if (vehicle == null ||
+                !vehicle.isAvailable()) {
+
+                throw new VehicleUnavailableException(
+                        "Selected vehicle is unavailable."
+                );
+            }
+
+            CollectionRequest request =
+                    new CollectionRequest(
+                            residentId,
+                            binId,
+                            vehicleId
+                    );
+
+            requests.add(request);
+            requestKeys.add(requestKey);
+
+            vehicle.setAvailable(false);
+
+            System.out.println(
+                    "Collection request assigned successfully."
+            );
+
+        } catch (DuplicateRequestException e) {
+
+            System.out.println(
+                    "ERROR: " + e.getMessage()
+            );
+
+        } catch (VehicleUnavailableException e) {
+
+            System.out.println(
+                    "ERROR: " + e.getMessage()
+            );
+        }
+    }
+
+    static void cancelCollection() {
+
+        System.out.print(
+                "Resident ID: ");
+
+        String residentId = sc.nextLine();
+
+        System.out.print("Bin ID: ");
+        String binId = sc.nextLine();
+
+        String key =
+                residentId + "-" + binId;
+
+        ListIterator<CollectionRequest> iterator =
+                requests.listIterator();
+
+        boolean found = false;
+
+        while (iterator.hasNext()) {
+
+            CollectionRequest r =
+                    iterator.next();
+
+            if (requestKeys.contains(key)) {
+
+                iterator.remove();
+                requestKeys.remove(key);
+                found = true;
+
+                System.out.println(
+                        "Collection request cancelled."
+                );
+
+                break;
+            }
+        }
+
+        if (!found) {
+            System.out.println(
+                    "No matching collection request."
+            );
+        }
+    }
+
+    static void showWaitList() {
+
+        System.out.println(
+                "\n----------- WAITLIST -----------"
+        );
+
+        if (waitList.isEmpty()) {
+
+            System.out.println(
+                    "Waitlist is currently empty."
+            );
+            return;
+        }
+
+        for (String item : waitList) {
+            System.out.println("• " + item);
+        }
+    }
+
+    static void showAlerts() {
+
+        System.out.println(
+                "\n----------- ALERTS -----------"
+        );
+
+        if (alerts.isEmpty()) {
+
+            System.out.println(
+                    "No alerts at present."
+            );
+            return;
+        }
+
+        for (Alert alert : alerts) {
+            alert.show();
+        }
+    }
+
+    static void routeReport() {
+
+        System.out.println(
+            "\n========= ROUTE EFFICIENCY REPORT ========="
+        );
+
+        double total = 0;
+
+        for (Route route : routes) {
+
+            route.display();
+            total += route.efficiency();
+        }
+
+        double overall =
+                total / routes.size();
+
+        System.out.printf(
+            "\nOverall route efficiency: %.1f%%%n",
+            overall
+        );
+
+        System.out.println(
+            "Active requests: " + requests.size()
+        );
+
+        System.out.println(
+            "Waitlist requests: " + waitList.size()
+        );
+
+        System.out.println(
+            "Alerts generated: " + alerts.size()
+        );
+    }
+
+    static class BinMonitor extends Thread {
+
+        BinMonitor() {
+            setPriority(Thread.NORM_PRIORITY + 1);
+        }
+
+        public void run() {
+
+            synchronized (monitorLock) {
+
+                System.out.println(
+                    "\n[Bin Monitor] Checking city bins..."
+                );
+
+                for (Bin bin : bins) {
+
+                    if (bin.getFillLevel() >= 90) {
+
+                        String msg =
+                            "Bin " + bin.getBinId() +
+                            " at " + bin.location +
+                            " is " +
+                            bin.getFillLevel() +
+                            "% full. Overflow risk.";
+
+                        alerts.add(
+                            new Alert(msg, "URGENT")
+                        );
+
+                        waitList.add(
+                            bin.getBinId() +
+                            " - Special pickup"
+                        );
+
+                    } else if (
+                        bin.getFillLevel() >= 80) {
+
+                        String msg =
+                            "Bin " + bin.getBinId() +
+                            " requires priority pickup.";
+
+                        alerts.add(
+                            new Alert(msg, "WARNING")
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    static class RouteAlert extends Thread {
+
+        RouteAlert() {
+            setPriority(Thread.NORM_PRIORITY);
+        }
+
+        public void run() {
+
+            synchronized (monitorLock) {
+
+                if (routes.size() > 2) {
+
+                    alerts.add(
+                        new Alert(
+                            "Vehicle V12 delayed on Route R03.",
+                            "DELAY"
+                        )
+                    );
+
+                    System.out.println(
+                        "[Route Alert] V12 delay detected."
+                    );
+                }
+            }
+        }
+    }
+
+    static void runMonitoring() {
+
+        BinMonitor binMonitor =
+                new BinMonitor();
+
+        RouteAlert routeAlert =
+                new RouteAlert();
+
+        System.out.println(
+            "\nStarting concurrent monitoring..."
+        );
+
+        binMonitor.start();
+        routeAlert.start();
+
+        try {
+
+            binMonitor.join();
+            routeAlert.join();
+
+        } catch (InterruptedException e) {
+
+            Thread.currentThread().interrupt();
+
+            System.out.println(
+                    "Monitoring interrupted."
+            );
+        }
+
+        System.out.println(
+            "Monitoring and alert tasks completed."
+        );
+    }
+
+    static void showVehicles() {
+
+        System.out.println(
+            "\n----------- VEHICLE STATUS -----------"
+        );
+
+        for (Vehicle vehicle : vehicles) {
+            vehicle.display();
+        }
+    }
+
+    static void showRequests() {
+
+        System.out.println(
+            "\n----------- COLLECTION REQUESTS -----------"
+        );
+
+        if (requests.isEmpty()) {
+
+            System.out.println(
+                "No active collection requests."
+            );
+
+            return;
+        }
+
+        for (CollectionRequest request :
+                requests) {
+
+            request.display();
+        }
+    }
+
+    static void menu() {
+
+        while (true) {
+
+            System.out.println(
+                "\n=============================================="
+            );
+
+            System.out.println(
+                " SMART MUNICIPAL WASTE MANAGEMENT"
+            );
+
+            System.out.println(
+                "=============================================="
+            );
+
+            System.out.println(
+                "1. Register Resident"
+            );
+
+            System.out.println(
+                "2. Register Collection Vehicle"
+            );
+
+            System.out.println(
+                "3. Show Bin Fill Status"
+            );
+
+            System.out.println(
+                "4. Assign Collection Request"
+            );
+
+            System.out.println(
+                "5. Cancel Collection Request"
+            );
+
+            System.out.println(
+                "6. Search Resident"
+            );
+
+            System.out.println(
+                "7. Route Efficiency Report"
+            );
+
+            System.out.println(
+                "8. Run Bin & Route Monitoring"
+            );
+
+            System.out.println(
+                "9. View Alerts"
+            );
+
+            System.out.println(
+                "10. View Waitlist"
+            );
+
+            System.out.println(
+                "11. View Vehicles"
+            );
+
+            System.out.println(
+                "12. View Collection Requests"
+            );
+
+            System.out.println(
+                "0. Exit"
+            );
+
+            System.out.println(
+                "----------------------------------------------"
+            );
+
+            System.out.print(
+                "Enter your choice: "
+            );
+
+            String input = sc.nextLine();
+
+            int choice;
+
+            try {
+
+                choice =
+                    Integer.parseInt(input);
+
+            } catch (NumberFormatException e) {
+
+                System.out.println(
+                    "Please enter a valid menu number."
+                );
+
+                continue;
+            }
+
+            switch (choice) {
+
+                case 1:
+                    registerResident();
+                    break;
+
+                case 2:
+                    registerVehicle();
+                    break;
+
+                case 3:
+                    showBins();
+                    break;
+
+                case 4:
+                    assignCollection();
+                    break;
+
+                case 5:
+                    cancelCollection();
+                    break;
+
+                case 6:
+                    searchResident();
+                    break;
+
+                case 7:
+                    routeReport();
+                    break;
+
+                case 8:
+                    runMonitoring();
+                    break;
+
+                case 9:
+                    showAlerts();
+                    break;
+
+                case 10:
+                    showWaitList();
+                    break;
+
+                case 11:
+                    showVehicles();
+                    break;
+
+                case 12:
+                    showRequests();
+                    break;
+
+                case 0:
+
+                    System.out.println(
+                        "\nSystem closed safely."
+                    );
+
+                    return;
+
+                default:
+
+                    System.out.println(
+                        "Invalid choice. Try again."
+                    );
+            }
+        }
+    }
+
+    public static void main(String[] args) {
+
+        loadSampleData();
+
+        System.out.println(
+            "\nWelcome to Smart Municipal Waste Management!"
+        );
+
+        System.out.println(
+            "Sample city records have been loaded."
+        );
+
+        menu();
+    }
+}
